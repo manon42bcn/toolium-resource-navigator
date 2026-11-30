@@ -23,14 +23,16 @@
     "onLanguage:properties",
     "onLanguage:plaintext"
   ],
-  "main": "./out/extension.js",
+  "main": "./bundle/extension.js",
   "scripts": {
-    "vscode:prepublish": "npm run compile",
+    "vscode:prepublish": "npm run compile && npm run bundle",
     "compile": "tsc -p .",
-    "watch": "tsc -watch -p .",
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --target=node18 --main-fields=module,main --external:vscode --outfile=bundle/extension.js",
+    "build:dev": "npm run compile && npm run bundle -- --sourcemap",
+    "watch": "npm run bundle -- --sourcemap --watch",
     "test": "npm run compile && node --test test/*.test.js",
     "prepackage": "node -e \"require('node:fs').mkdirSync('dist', { recursive: true })\"",
-    "package": "vsce package --out dist/"
+    "package": "vsce package --no-dependencies --out dist/"
   },
   "contributes": {
     "commands": [
@@ -185,6 +187,7 @@
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.85.0",
     "@vscode/vsce": "^4.1.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.7.0"
   },
   "repository": {

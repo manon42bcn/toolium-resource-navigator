@@ -2,6 +2,8 @@
 .github/**
 src/**
 test/**
+out/**
+bundle/**/*.map
 scripts/release-main.sh
 scripts/release-changelog.cjs
 tsconfig.json
