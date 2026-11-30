@@ -254,7 +254,7 @@ remain fixed and subdirectories are not searched.
 
 ## Initial scope
 
-Files are discovered and parsed when navigation or completion is requested, without a persistent index. This keeps the implementation simple and up to date; caching can be added later for very large repositories. The extension does not interpret Examples, YAML aliases, or keys containing literal dots. LANG/CONF completion is included; resource values are not previewed in hovers.
+Files are discovered and parsed when navigation or completion is requested, without a persistent index. This keeps the implementation simple and up to date; caching can be added later for very large repositories. The extension does not interpret Examples, YAML aliases, or keys containing literal dots. LANG/CONF completion and hover previews are included.
 
 ## Find language resource usages
 
@@ -298,10 +298,25 @@ dynamic segments.
 Recognized placeholders in the visible editor have a dotted underline. Use the
 **Open resource** link in the hover to navigate.
 
-The hover only recognizes the placeholder: it does not discover, open or parse
-resource files. Resolution starts when the command runs. A single destination
-opens immediately; multiple destinations appear in a file/line picker. LANG/CONF
-retain their deepest-parent fallback for dynamic or missing segments.
+LANG hovers show a short preview of the translation alongside **Open resource**.
+An explicit suffix such as `::en` takes precedence. Otherwise the extension
+reads a literal `[TestExecution] language` from the files in `tooliumPaths`,
+with `local-toolium.cfg` overriding `toolium.cfg` within a directory.
+When no language can be determined, the hover shows the available scalar
+translations. Runtime overrides are outside the editor's configuration lookup.
+
+CONF hovers show scalar values for the complete path, each labeled with its
+source file. They use the same configuration files and exclusions as navigation.
+Dynamic paths, missing keys, objects and arrays have only the navigation link.
+
+POE hovers show string `definition` values from the winning prefix using the
+same matching settings as navigation. TOOLIUM hovers show the first line of
+each explicit option value, labeled with its CFG file. Interpolation and runtime
+overrides are outside the preview. Both previews keep the **Open resource** link.
+
+A single destination opens immediately; multiple destinations appear in a
+file/line picker. LANG/CONF retain their deepest-parent fallback for dynamic or
+missing segments.
 
 Set `"tooliumResources.enablePlaceholderDefinitionNavigation": true` to enable
 Cmd/Ctrl+click and F12 from placeholders in Python and feature files. VS Code

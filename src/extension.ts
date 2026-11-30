@@ -1,7 +1,8 @@
 import { registerPlaceholderDecorations } from './placeholderDecorations';
 import { registerUsageProviders } from './usages';
-import { findResourceFiles } from './resources';
+import { findResourceFiles, poeOptions } from './resources';
 import { completionProvider } from './completionProvider';
+import { resourcePreview } from './resourcePreview';
 import * as vscode from 'vscode';
 import { filePathSegments, referenceAt, resolveJson, resolvePoe, resolveToolium, resolveYaml } from './resolver';
 
@@ -62,11 +63,7 @@ export const resourceProvider: vscode.DefinitionProvider = {
           const text = resource.getText();
           const resolvedPath = (isPoe || isToolium) ? undefined : (isConf ? resolveJson : resolveYaml)(text, ref.path);
           const matches = isToolium ? resolveToolium(text, ref.value)
-            : isPoe ? resolvePoe(text, ref.value, {
-              searchType: config.get<'exact' | 'contains'>('poeditorSearchType', 'exact'),
-              keyField: config.get<string>('poeditorKeyField', 'reference'),
-              prefixes: config.get<string[]>('poeditorPrefixes', [])
-            }) : resolvedPath ? [resolvedPath] : [];
+            : isPoe ? resolvePoe(text, ref.value, poeOptions(config)) : resolvedPath ? [resolvedPath] : [];
           for (const resolved of matches) {
             const target = resource.positionAt(resolved.offset);
             const range = resource.getWordRangeAtPosition(target) ?? new vscode.Range(target, target);
@@ -106,7 +103,7 @@ export function activate(context: vscode.ExtensionContext): void {
       }
     }),
     vscode.languages.registerHoverProvider(selector, {
-      provideHover(document, position) {
+      provideHover(document, position, token) {
         const ref = referenceAt(document.lineAt(position.line).text, position.character);
         if (!ref || !vscode.workspace.getWorkspaceFolder(document.uri)) return;
         const request = JSON.stringify([{
@@ -118,8 +115,21 @@ export function activate(context: vscode.ExtensionContext): void {
         const markdown = new vscode.MarkdownString(
           `[Open resource](command:tooliumResources.openResource?${args})`);
         markdown.isTrusted = { enabledCommands: ['tooliumResources.openResource'] };
-        return new vscode.Hover(markdown,
-          new vscode.Range(position.line, ref.start, position.line, ref.end));
+        const range = new vscode.Range(position.line, ref.start, position.line, ref.end);
+        const linkOnly = new vscode.Hover(markdown, range);
+        if (ref.kind === 'FILE' || ref.kind === 'FILE_UTF8' || ref.kind === 'BASE64'
+          || ref.value.includes('<') || ((ref.kind === 'LANG' || ref.kind === 'CONF') && ref.path.includes(''))) {
+          return linkOnly;
+        }
+        if (token.isCancellationRequested) return;
+        const lookup = resourcePreview(document.uri, ref.kind, ref.value, ref.path, token);
+        return lookup.then(values => {
+          if (token.isCancellationRequested) return;
+          if (!values.length) return linkOnly;
+          const preview = new vscode.MarkdownString();
+          preview.appendText(values.join('\n\n'));
+          return new vscode.Hover([preview, markdown], range);
+        }, () => token.isCancellationRequested ? undefined : linkOnly);
       }
     }),
     vscode.languages.registerCompletionItemProvider(selector, completionProvider, ':', '.')
