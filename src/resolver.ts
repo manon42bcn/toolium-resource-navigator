@@ -1,5 +1,25 @@
 import { jsonChild, jsonTree, yamlChild } from './tree';
-import { isScalar, parseDocument } from 'yaml';
+import { isMap, isScalar, parseDocument } from 'yaml';
+
+const languageTag = /^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})*$/i;
+
+/** Reads scalar translations only after resolving the entire LANG path. */
+export function yamlTranslations(source: string, path: string[], language?: string): string[] {
+  const doc = parseDocument(source);
+  if (doc.errors.length) return [];
+  let node: unknown = doc.contents;
+  for (const segment of path) node = yamlChild(node, segment)?.value;
+  const display = (value: unknown, key?: string) => {
+    if (!isScalar(value) || value.value == null) return [];
+    const text = String(value.value);
+    const excerpt = text.length > 300 ? text.slice(0, 300) + '…' : text;
+    return [key ? `${key} · ${excerpt || '""'}` : excerpt || '""'];
+  };
+  if (language !== undefined) return display(yamlChild(node, language)?.value, language);
+  if (!isMap(node)) return display(node);
+  if (!node.items.every(pair => isScalar(pair.key) && languageTag.test(String(pair.key.value)))) return [];
+  return node.items.flatMap(pair => isScalar(pair.key) ? display(pair.value, String(pair.key.value)) : []);
+}
 
 /** Location of the deepest matched key and number of resolved path segments. */
 export interface Match { offset: number; depth: number; priority?: number }
@@ -130,10 +150,13 @@ export interface PoeOptions {
  * @returns Matching key-field locations, or an empty list for invalid input.
  */
 export function resolvePoe(source: string, reference: string, options: PoeOptions = {}): Match[] {
+  return [...poeEntries(source, reference, options)].map(({ match }) => match);
+}
+
+export function* poeEntries(source: string, reference: string, options: PoeOptions = {}) {
   const root = jsonTree(source);
-  if (root?.type !== 'array') return [];
+  if (root?.type !== 'array') return;
   const prefixes = [...(options.prefixes ?? []), ''];
-  const matches: Match[] = [];
   for (let priority = 0; priority < prefixes.length; priority++) {
     const prefix = prefixes[priority];
     const parts = reference.split(':');
@@ -145,12 +168,11 @@ export function resolvePoe(source: string, reference: string, options: PoeOption
       const value = property?.children?.[1];
       if (value?.type !== 'string') continue;
       if (options.searchType === 'contains' ? value.value.includes(candidate) : value.value === candidate) {
-        matches.push({ offset: value.offset, depth: 1,
-          ...(options.prefixes?.length ? { priority } : {}) });
+        yield { entry, match: { offset: value.offset, depth: 1,
+          ...(options.prefixes?.length ? { priority } : {}) } };
       }
     }
   }
-  return matches;
 }
 
 /**
@@ -210,4 +232,16 @@ export function resolveToolium(source: string, reference: string): Match[] {
     offset += raw.length;
   }
   return matches;
+}
+
+export function tooliumLanguage(source: string): string | null | undefined {
+  const entry = resolveToolium(source, 'TestExecution_language').pop();
+  if (!entry) return;
+  const value = tooliumOptionValue(source, entry.offset);
+  return languageTag.test(value) ? value.toLowerCase() : null;
+}
+
+export function tooliumOptionValue(source: string, offset: number): string {
+  const end = source.indexOf('\n', offset);
+  return source.slice(offset, end < 0 ? undefined : end).replace(/^[^:=]*[:=]/, '').trim();
 }
