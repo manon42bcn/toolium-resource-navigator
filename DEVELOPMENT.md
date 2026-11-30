@@ -28,8 +28,11 @@ Open this folder in VS Code and press F5. In the Extension Development Host wind
 npm run package
 ```
 
-Packaging automatically compiles the TypeScript sources through `vscode:prepublish`.
-If compilation fails, no VSIX is generated.
+Packaging runs the TypeScript compiler and bundles the extension with esbuild
+through `vscode:prepublish`. The VSIX contains `bundle/extension.js` with its runtime
+dependencies bundled in. VS Code supplies the external `vscode` module.
+The bundler prefers the ES module entry of `jsonc-parser` because its UMD entry
+loads internal modules through an indirect `require`.
 
 Packages are written to `dist/toolium-resource-navigator-<version>.vsix`, using the
 version in `package.json`. The `dist/` directory is created automatically and is
@@ -39,7 +42,7 @@ In VS Code, run `Extensions: Install from VSIX…` and select the generated file
 inside `dist/`. Publishing to the Marketplace is not required.
 
 Source code, tests, editor configuration, `.nvmrc`, `package.json`, and
-`package-lock.json` belong in Git. Generated `out/`, `dist/`, `node_modules/`,
+`package-lock.json` belong in Git. Generated `out/`, `bundle/`, `dist/`, `node_modules/`,
 and VSIX files do not. A clean checkout is built with `npm ci`, `npm test`, and
 `npm run package`.
 
